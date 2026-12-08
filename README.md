@@ -4,7 +4,7 @@
 
 > *Development and internal validation of transcriptome-based classifiers for glioblastoma recurrence and tumor-versus-normal status: a TRIPOD+AI study in TCGA-GBM with batch-confounding assessment*
 
-Repository: `MLProject` · current version: see [CHANGELOG.md](CHANGELOG.md)
+Repository: `tcga-gbm-expression-classifier` · current version: see [CHANGELOG.md](CHANGELOG.md)
 
 Machine learning on glioblastoma (GBM) bulk RNA-seq from **TCGA**, set up to
 follow medical-ML reporting standards:
