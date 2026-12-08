@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GBM-TRACE · Live analysis dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface-1: #ffffff; --surface-2: #f0f0ee; --border: #e2e2df;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea; --axis: #c8c8c4;
+  --g-primary: #257de0; --g-recurrent: #f47230; --g-normal: #00b894;
+  --up: #ec4647; --down: #257de0; --ns: #c9c9c6; --ref: #9a9a96;
+  --seq-0: #f3f8fe; --seq-1: #0e3d7e;
+  --good: #008a17; --warn: #b26b00; --bad: #d03b3b; --accent: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #111111; --surface-1: #191919; --surface-2: #222222; --border: #2e2e2e;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626; --axis: #444444;
+    --g-primary: #338ced; --g-recurrent: #e76624; --g-normal: #00a888;
+    --up: #eb6263; --down: #338ced; --ns: #4a4a4a; --ref: #6a6a6a;
+    --seq-0: #1d2633; --seq-1: #6aabf1;
+    --good: #0aac23; --warn: #d28e05; --bad: #eb6263; --accent: #338ced;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111; --surface-1: #191919; --surface-2: #222222; --border: #2e2e2e;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626; --axis: #444444;
+  --g-primary: #338ced; --g-recurrent: #e76624; --g-normal: #00a888;
+  --up: #eb6263; --down: #338ced; --ns: #4a4a4a; --ref: #6a6a6a;
+  --seq-0: #1d2633; --seq-1: #6aabf1;
+  --good: #0aac23; --warn: #d28e05; --bad: #eb6263; --accent: #338ced;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 12px 24px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+header .sub { color: var(--text-secondary); font-size: 13px; }
+.spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  background: var(--surface-2); font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.pill.quick { background: color-mix(in srgb, var(--warn) 18%, var(--surface-1)); color: var(--text-primary); font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-secondary); }
+.dot.live { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
+.dot.off { background: var(--bad); }
+button, select, input[type=text] { font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; }
+button { cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+a { color: var(--accent); }
+label.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+main { padding: 20px 24px 48px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); max-width: 1500px; margin: 0 auto; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+.card h2 { font-size: 14px; margin: 0 0 2px; font-weight: 650; }
+.card .desc { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; }
+.card .head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.card .head > div:first-child { flex: 1; min-width: 240px; }
+.section-title { grid-column: span 12; margin: 10px 0 -6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; }
+.span-6 { grid-column: span 6; } .span-7 { grid-column: span 7; } .span-8 { grid-column: span 8; } .span-12 { grid-column: span 12; }
+@media (max-width: 1100px) { .span-3 { grid-column: span 6; } .span-4, .span-5, .span-6, .span-7, .span-8 { grid-column: span 12; } }
+@media (max-width: 600px) { .span-3 { grid-column: span 12; } main { padding: 12px; } }
+.kpi .label { font-size: 12.5px; color: var(--text-secondary); }
+.kpi .value { font-size: 28px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.kpi .note { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.limits { border-left: 4px solid var(--bad); }
+.limits ul { margin: 6px 0 0; padding-left: 18px; } .limits li { margin: 4px 0; font-size: 13px; }
+.disclaimer { font-size: 12.5px; color: var(--text-secondary); margin-top: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 7px 14px; background: var(--surface-1); }
+.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.task-q { color: var(--text-secondary); font-size: 13px; margin-top: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legend i.ring { background: transparent !important; border: 2px solid var(--text-secondary); }
+.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.stages li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; }
+.stages li.running { background: var(--surface-2); font-weight: 600; }
+.stages .ic { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--axis); display: grid; place-items: center; font-size: 10px; }
+.stages li.done .ic { background: var(--good); border-color: var(--good); color: #fff; }
+.stages li.error .ic { background: var(--bad); border-color: var(--bad); color: #fff; }
+.stages li.running .ic { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.stages .t { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin: 12px 0 6px; }
+.bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .2s; }
+.progress-msg { font-size: 12.5px; color: var(--text-secondary); min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.log { font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; height: 318px; overflow: auto;
+  background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+.log div { white-space: pre-wrap; word-break: break-word; }
+.log .ts { color: var(--text-secondary); margin-right: 8px; }
+.log .warn { color: var(--warn); } .log .error { color: var(--bad); font-weight: 600; }
+.chart { position: relative; width: 100%; }
+.chart svg, .chart canvas { display: block; width: 100%; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+svg .axis-title { fill: var(--text-secondary); font-size: 11.5px; }
+svg .gridline { stroke: var(--grid); stroke-width: 1; }
+svg .baseline { stroke: var(--axis); stroke-width: 1; }
+#tooltip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,.15);
+  opacity: 0; transition: opacity .08s; max-width: 300px; }
+#tooltip .k { color: var(--text-secondary); }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 500; }
+td.l, th.l { text-align: left; }
+.status { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-size: 12px; white-space: nowrap; }
+.status.ok { color: var(--good); } .status.warn { color: var(--warn); } .status.fail { color: var(--bad); }
+.empty { color: var(--text-secondary); padding: 40px 0; text-align: center; font-size: 13px; }
+.gene-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+.err { color: var(--bad); font-size: 12.5px; }
+.toast { position: fixed; bottom: 20px; right: 20px; background: var(--text-primary); color: var(--surface-1); padding: 10px 14px;
+  border-radius: 10px; font-size: 13px; opacity: 0; transform: translateY(10px); transition: all .2s; z-index: 30; }
+.toast.show { opacity: 1; transform: none; }
+img.arch { width: 100%; height: auto; display: block; border-radius: 8px; background: #fff; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; margin-top: 10px; }
+.flow { display: grid; gap: 6px; }
+.flow .step { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
+.flow .step.minus { background: transparent; border: 1px dashed var(--border); color: var(--text-secondary); margin-left: 18px; }
+.flow .n { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hi td { background: color-mix(in srgb, var(--bad) 12%, transparent); font-weight: 600; }
+.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 18%, var(--surface-1)); } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>GBM-TRACE</h1>
+    <div class="sub">Transcriptomic Recurrence And Classification Evaluation · TCGA-GBM · research use only</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="pill quick" id="quick-pill" hidden>QUICK MODE: not for reporting</span>
+  <span class="pill" title="Server-Sent Events connection"><span class="dot" id="conn-dot"></span><span id="conn-text">connecting…</span></span>
+  <span class="pill" id="status-pill">idle</span>
+  <label class="toggle" title="Re-run automatically when files in tcga_gbm/ change"><input type="checkbox" id="autorun"> Auto-run on data change</label>
+  <a href="/api/report" target="_blank" rel="noopener">Report (.md)</a>
+  <button class="primary" id="run-btn">Run pipeline</button>
+  <button id="theme-btn" title="Toggle light/dark" aria-label="Toggle light/dark">◐</button>
+</header>
+
+<main>
+  <section class="card span-12 limits" id="limits-card" hidden>
+    <h2>Key limitations (failed standards checks)</h2>
+    <ul id="limits"></ul>
+    <div class="disclaimer">Internal cross-validation on one public cohort, with no external validation. Not a diagnostic device. Full checklist at the bottom.</div>
+  </section>
+
+  <section class="card span-12">
+    <div class="head"><div>
+      <h2>Prediction task</h2>
+      <div class="task-q" id="task-q">&nbsp;</div>
+    </div>
+    <div class="seg" id="task-seg" role="tablist"></div></div>
+  </section>
+  <section class="card kpi span-3"><div class="label">AUROC (95% CI)</div><div class="value" id="kpi-auc">–</div><div class="note" id="kpi-auc-note">&nbsp;</div></section>
+  <section class="card kpi span-3"><div class="label">Balanced accuracy (95% CI)</div><div class="value" id="kpi-bal">–</div><div class="note" id="kpi-bal-note">&nbsp;</div></section>
+  <section class="card kpi span-3"><div class="label">Sensitivity / specificity</div><div class="value" id="kpi-ss">–</div><div class="note" id="kpi-ss-note">&nbsp;</div></section>
+  <section class="card kpi span-3"><div class="label">Calibration</div><div class="value" id="kpi-cal">–</div><div class="note" id="kpi-cal-note">&nbsp;</div></section>
+
+  <div class="section-title">Pipeline</div>
+  <section class="card span-5">
+    <h2>Stages</h2>
+    <p class="desc">Run #<span id="run-count">0</span> · last result <span id="generated-at">none</span></p>
+    <ul class="stages" id="stages"></ul>
+    <div class="bar"><div id="bar-fill"></div></div>
+    <div class="progress-msg" id="progress-msg"></div>
+  </section>
+  <section class="card span-7">
+    <div class="head"><div><h2>Live log</h2><p class="desc">QC exclusions, confounding alerts and fold-by-fold results stream here.</p></div>
+      <label class="toggle"><input type="checkbox" id="follow" checked> Follow</label></div>
+    <div class="log" id="log" role="log" aria-live="polite"></div>
+  </section>
+
+  <div class="section-title">Model performance (out-of-fold, mean over repeats)</div>
+  <section class="card span-4">
+    <h2>ROC curve</h2>
+    <p class="desc" id="roc-desc">Dashed diagonal = chance.</p>
+    <div class="chart" id="roc"></div>
+  </section>
+  <section class="card span-4">
+    <h2>Confusion matrix at the pre-set threshold</h2>
+    <p class="desc" id="cm-desc">&nbsp;</p>
+    <div class="chart" id="cm"></div>
+    <table id="metric-table" style="margin-top:10px"></table>
+  </section>
+  <section class="card span-4">
+    <h2>Calibration</h2>
+    <p class="desc">Predicted probability vs observed share, in 5 bins. On the diagonal = well calibrated; dot area = samples.</p>
+    <div class="chart" id="cal"></div>
+  </section>
+  <section class="card span-4">
+    <h2>Better than chance?</h2>
+    <p class="desc" id="perm-desc">AUROC with shuffled labels (grey) vs the real labels (line).</p>
+    <div class="chart" id="perm"></div>
+  </section>
+  <section class="card span-8">
+    <h2>Out-of-fold predicted probability, per sample</h2>
+    <p class="desc">Each dot is a sample scored by a model that never saw its patient. The dashed line is the decision threshold. Hover to see the patient and plate.</p>
+    <div class="legend" id="prob-legend"></div>
+    <div class="chart" id="prob"></div>
+  </section>
+
+  <div class="section-title">Genes</div>
+  <section class="card span-5">
+    <h2>Stable predictive genes</h2>
+    <p class="desc">Share of outer folds where the gene was among the model's top 50 by |coefficient|. Click a bar to explore the gene.</p>
+    <div class="legend"><span><i style="background:var(--up)"></i>Higher in positive class</span><span><i style="background:var(--down)"></i>Lower in positive class</span></div>
+    <div class="chart" id="stab"></div>
+  </section>
+  <section class="card span-7">
+    <h2>Differential expression</h2>
+    <p class="desc" id="volcano-desc">&nbsp;</p>
+    <div class="legend"><span><i style="background:var(--up)"></i>Up (FDR &lt; 0.05, log2FC ≥ 1)</span><span><i style="background:var(--down)"></i>Down</span><span><i style="background:var(--ns)"></i>Not significant</span></div>
+    <div class="chart" id="volcano"></div>
+    <details><summary>Table: top 15 genes by FDR</summary><table id="de-table"></table></details>
+  </section>
+  <section class="card span-12" id="gene-card">
+    <h2>Gene explorer</h2>
+    <p class="desc">log2(TPM + 1) of one gene in every sample. Bar = median of analysed samples; hollow rings = samples excluded by QC.</p>
+    <form class="gene-form" id="gene-form">
+      <input type="text" id="gene-input" placeholder="Gene symbol, e.g. EGFR" value="EGFR" aria-label="Gene symbol">
+      <button type="submit">Show</button>
+      <span id="gene-quick"></span>
+      <span class="err" id="gene-err"></span>
+    </form>
+    <div class="chart" id="gene"></div>
+  </section>
+
+  <div class="section-title">Cohort, quality control and batch</div>
+  <section class="card span-4">
+    <h2>Participant flow</h2>
+    <p class="desc">Files → analysed samples. Rules were fixed before modelling.</p>
+    <div class="flow" id="flow"></div>
+    <details><summary>Cohort characteristics</summary><table id="chars"></table></details>
+  </section>
+  <section class="card span-8">
+    <h2>Sequencing QC</h2>
+    <p class="desc" id="qc-desc">Reads assigned to genes vs assignment rate. Dashed lines are the exclusion thresholds.</p>
+    <div class="legend" id="qc-legend"></div>
+    <div class="chart" id="qc"></div>
+    <details><summary>Excluded samples</summary><table id="excl"></table></details>
+  </section>
+  <section class="card span-7">
+    <h2>Samples in PCA space</h2>
+    <p class="desc" id="pca-desc">&nbsp;</p>
+    <div class="legend" id="pca-legend"></div>
+    <div class="chart" id="pca"></div>
+  </section>
+  <section class="card span-5">
+    <h2>Batch confounding: sequencing plate × class</h2>
+    <p class="desc">If the classes sit on different plates, a model can learn the lab batch instead of the biology. Highlighted rows hold only one class.</p>
+    <div id="confound"></div>
+  </section>
+
+  <div class="section-title">Standards</div>
+  <section class="card span-12">
+    <h2>Medical-ML standards checklist</h2>
+    <p class="desc">TRIPOD+AI items for prediction models, plus REMARK for tumor markers. Computed from this run.</p>
+    <table id="checklist"></table>
+  </section>
+  <section class="card span-12">
+    <h2>How the pieces connect</h2>
+    <p class="desc">Also in docs/architecture.svg.</p>
+    <img class="arch" src="/architecture.svg" alt="Architecture diagram of the TCGA-GBM pipeline and dashboard">
+  </section>
+</main>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const GROUPS = ["Primary Tumor", "Recurrent Tumor", "Solid Tissue Normal"];
+const SHORT = { "Primary Tumor": "Primary", "Recurrent Tumor": "Recurrent", "Solid Tissue Normal": "Normal" };
+const GROUP_VAR = { "Primary Tumor": "--g-primary", "Recurrent Tumor": "--g-recurrent", "Solid Tissue Normal": "--g-normal" };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const gcol = g => css(GROUP_VAR[g] || "--text-secondary");
+const $ = id => document.getElementById(id);
+const fmt = (n, d = 0) => n == null || Number.isNaN(n) ? "–" : Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, str, attrs = {}) { const t = el("text", { x, y, ...attrs }, parent); t.textContent = str; return t; }
+
+let RESULTS = null, STAGES = [], GENE = null, TASK = null;
+const task = () => RESULTS?.tasks?.[TASK];
+
+/* ---------------- tooltip / toast ---------------- */
+const tip = $("tooltip");
+function showTip(evt, html) {
+  tip.innerHTML = html; tip.style.opacity = 1;
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = evt.clientX + pad, y = evt.clientY + pad;
+  if (x + w > innerWidth - 8) x = evt.clientX - w - pad;
+  if (y + h > innerHeight - 8) y = evt.clientY - h - pad;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.style.opacity = 0;
+function hover(node, html) { node.addEventListener("mousemove", e => showTip(e, html)); node.addEventListener("mouseleave", hideTip); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* ---------------- scales & axes ---------------- */
+function linear(d0, d1, r0, r1) { const s = v => r0 + (v - d0) / (d1 - d0 || 1) * (r1 - r0); s.domain = [d0, d1]; return s; }
+function logScale(d0, d1, r0, r1) { const a = Math.log10(d0), b = Math.log10(d1); const s = v => r0 + (Math.log10(v) - a) / (b - a || 1) * (r1 - r0); s.domain = [d0, d1]; return s; }
+function niceTicks(min, max, n = 5) {
+  const span = max - min || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function frame(container, height, m) {
+  container.innerHTML = ""; container.style.height = "";
+  const W = container.clientWidth || 600;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${height}`, height, role: "img" }, container);
+  return { svg, W, H: height, x0: m.l, x1: W - m.r, y0: height - m.b, y1: m.t };
+}
+const tickFmt = v => Number.isInteger(v) ? fmt(v) : String(+v.toFixed(2));
+function axes(f, xs, ys, xTitle, yTitle, { xTicks, yTicks } = {}) {
+  const g = el("g", {}, f.svg);
+  for (const v of yTicks || niceTicks(...ys.domain)) {
+    const y = ys(v); if (y < f.y1 - 1 || y > f.y0 + 1) continue;
+    el("line", { x1: f.x0, x2: f.x1, y1: y, y2: y, class: "gridline" }, g);
+    text(g, f.x0 - 6, y + 3.5, tickFmt(v), { "text-anchor": "end" });
+  }
+  for (const v of xTicks || niceTicks(...xs.domain)) {
+    const x = xs(v); if (x < f.x0 - 1 || x > f.x1 + 1) continue;
+    text(g, x, f.y0 + 15, tickFmt(v), { "text-anchor": "middle" });
+  }
+  el("line", { x1: f.x0, x2: f.x1, y1: f.y0, y2: f.y0, class: "baseline" }, g);
+  if (xTitle) text(g, (f.x0 + f.x1) / 2, f.H - 4, xTitle, { "text-anchor": "middle", class: "axis-title" });
+  if (yTitle) text(g, 12, (f.y0 + f.y1) / 2, yTitle, { "text-anchor": "middle", class: "axis-title", transform: `rotate(-90 12 ${(f.y0 + f.y1) / 2})` });
+}
+const empty = (box, msg) => { box.style.height = ""; box.innerHTML = `<div class="empty">${esc(msg || "Waiting for the first run…")}</div>`; };
+function legendGroups(target, groups, extra = "") {
+  target.innerHTML = groups.map(g => `<span><i style="background:${gcol(g)}"></i>${esc(g)}</span>`).join("") + extra;
+}
+function mix(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const [A, B] = [p(a), p(b)];
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+const ci = (t, k, d = 2) => { const c = t.ci95?.[k]; return c && c[0] != null ? `${fmt(c[0], d)}–${fmt(c[1], d)}` : "n/a"; };
+const ready = t => t && !t.skipped;
+
+/* ---------------- task selector & KPIs ---------------- */
+function drawTaskSeg() {
+  const seg = $("task-seg"), keys = Object.keys(RESULTS?.tasks || {});
+  if (!keys.length) return;
+  if (!keys.includes(TASK)) TASK = keys.includes("recurrent_vs_primary") ? "recurrent_vs_primary" : keys[0];
+  seg.innerHTML = keys.map(k => { const t = RESULTS.tasks[k]; return `<button type="button" role="tab" data-k="${k}" class="${k === TASK ? "on" : ""}" aria-selected="${k === TASK}">${esc(t.positive_label || k)} vs ${esc(t.negative_label || "")}</button>`; }).join("");
+  const t = task();
+  $("task-q").textContent = t ? `${t.question} Positive: ${t.positive.join(" + ")}; negative: ${t.negative.join(" + ")}.` : "";
+}
+$("task-seg").addEventListener("click", e => { const k = e.target.dataset.k; if (k && k !== TASK) { TASK = k; drawTaskViews(); } });
+
+function drawKPIs() {
+  const t = task();
+  const set = (id, v, note) => { $(id).textContent = v; $(id + "-note").textContent = note; };
+  if (!ready(t)) { for (const id of ["kpi-auc", "kpi-bal", "kpi-ss", "kpi-cal"]) set(id, "–", t?.reason || ""); return; }
+  const m = t.metrics;
+  set("kpi-auc", fmt(m.auroc, 3), `${ci(t, "auroc", 3)} · chance 0.5 · AUPRC ${fmt(m.auprc, 2)} (prevalence ${fmt(t.chance.prevalence, 2)})`);
+  set("kpi-bal", fmt(m.balanced_accuracy, 3), `${ci(t, "balanced_accuracy", 3)} · MCC ${fmt(m.mcc, 2)}`);
+  set("kpi-ss", `${fmt(m.sensitivity, 2)} / ${fmt(m.specificity, 2)}`, `sens ${ci(t, "sensitivity")} · spec ${ci(t, "specificity")}`);
+  const slope = t.calibration.slope;
+  set("kpi-cal", `slope ${fmt(slope, 2)}`, `Brier ${fmt(m.brier, 3)} · ideal slope 1 · ${slope > 1.5 ? "probabilities too timid" : slope < 0.67 ? "probabilities over-confident" : "acceptable"}`);
+}
+
+/* ---------------- performance charts ---------------- */
+function drawROC() {
+  const box = $("roc"), t = task();
+  if (!ready(t)) return empty(box, t?.reason);
+  const f = frame(box, 300, { l: 44, r: 12, t: 10, b: 38 });
+  const xs = linear(0, 1, f.x0, f.x1), ys = linear(0, 1, f.y0, f.y1), q = [0, .25, .5, .75, 1];
+  axes(f, xs, ys, "1 − specificity", "Sensitivity", { xTicks: q, yTicks: q });
+  el("line", { x1: xs(0), y1: ys(0), x2: xs(1), y2: ys(1), stroke: css("--ref"), "stroke-dasharray": "4 4" }, f.svg);
+  el("path", { d: t.roc.map((p, i) => `${i ? "L" : "M"}${xs(p.fpr)},${ys(p.tpr)}`).join(""), fill: "none", stroke: css("--accent"), "stroke-width": 2, "stroke-linejoin": "round" }, f.svg);
+  const m = t.metrics;
+  const op = el("circle", { cx: xs(1 - m.specificity), cy: ys(m.sensitivity), r: 5, fill: css("--accent"), stroke: css("--surface-1"), "stroke-width": 2 }, f.svg);
+  hover(op, `<b>Threshold ${t.threshold}</b><br><span class="k">Sensitivity</span> ${fmt(m.sensitivity, 2)}<br><span class="k">Specificity</span> ${fmt(m.specificity, 2)}`);
+  text(f.svg, xs(1) - 4, ys(0) - 8, `AUROC ${fmt(m.auroc, 3)}`, { "text-anchor": "end", style: `fill:${css("--text-primary")};font-size:12px;font-weight:600` });
+  $("roc-desc").textContent = `${t.n_positive} ${t.positive_label} vs ${t.n_negative} ${t.negative_label} samples. Dot = pre-set threshold (${t.threshold}). Dashed diagonal = chance.`;
+}
+
+function drawConfusion() {
+  const box = $("cm"), t = task(), tbl = $("metric-table");
+  if (!ready(t)) { tbl.innerHTML = ""; return empty(box, t?.reason); }
+  const m = t.metrics, L = [t.positive_label, t.negative_label], M = [[m.tp, m.fn], [m.fp, m.tn]];
+  $("cm-desc").textContent = `Threshold ${t.threshold} on the out-of-fold probability, fixed before analysis. Shading = share of each true class.`;
+  const f = frame(box, 190, { l: 96, r: 8, t: 22, b: 30 });
+  const cw = (f.x1 - f.x0) / 2, ch = (f.y0 - f.y1) / 2, s0 = css("--seq-0"), s1 = css("--seq-1");
+  text(f.svg, (f.x0 + f.x1) / 2, 12, "Predicted", { "text-anchor": "middle", class: "axis-title" });
+  L.forEach((lab, j) => text(f.svg, f.x0 + cw * (j + .5), f.y0 + 16, lab, { "text-anchor": "middle" }));
+  M.forEach((row, i) => {
+    const tot = row[0] + row[1] || 1;
+    text(f.svg, f.x0 - 8, f.y1 + ch * (i + .5) + 4, `True ${L[i]}`, { "text-anchor": "end" });
+    row.forEach((v, j) => {
+      const share = v / tot, x = f.x0 + cw * j, y = f.y1 + ch * i, g = el("g", {}, f.svg);
+      el("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 4, fill: mix(s0, s1, share) }, g);
+      const a = text(g, x + cw / 2, y + ch / 2 + 1, v, { "text-anchor": "middle", "font-size": 15, "font-weight": 650 });
+      const b = text(g, x + cw / 2, y + ch / 2 + 16, `${fmt(share * 100)}%`, { "text-anchor": "middle" });
+      a.style.fill = share > .5 ? "#fff" : css("--text-primary"); b.style.fill = share > .5 ? "#ffffffcc" : css("--text-secondary");
+      hover(g, `<span class="k">True</span> ${esc(L[i])} · <span class="k">Predicted</span> ${esc(L[j])}<br><b>${v}</b> of ${tot} (${fmt(share * 100, 1)}%)`);
+    });
+  });
+  const rows = [["AUPRC", "auprc", 3], ["PPV", "ppv", 2], ["NPV", "npv", 2], ["MCC", "mcc", 2], ["Brier", "brier", 3]];
+  tbl.innerHTML = `<tr><th>Metric</th><th>Value</th><th>95% CI</th></tr>` +
+    rows.map(([lab, k, d]) => `<tr><td>${lab}</td><td>${fmt(m[k], d)}</td><td>${ci(t, k, d)}</td></tr>`).join("") +
+    `<tr><td>AUROC SD over repeats</td><td colspan="2">${fmt(t.across_repeats.auroc.sd, 3)} (${t.repeats} repeats × ${t.outer_folds} folds)</td></tr>` +
+    `<tr><td>Chosen C</td><td colspan="2">${Object.entries(t.chosen_C).map(([c, n]) => `${c} ×${n}`).join(", ")} · final ${t.final_C}</td></tr>`;
+}
+
+function drawCalibration() {
+  const box = $("cal"), t = task();
+  if (!ready(t)) return empty(box, t?.reason);
+  const f = frame(box, 300, { l: 44, r: 12, t: 10, b: 38 });
+  const xs = linear(0, 1, f.x0, f.x1), ys = linear(0, 1, f.y0, f.y1), q = [0, .25, .5, .75, 1];
+  axes(f, xs, ys, "Mean predicted probability", "Observed share positive", { xTicks: q, yTicks: q });
+  el("line", { x1: xs(0), y1: ys(0), x2: xs(1), y2: ys(1), stroke: css("--ref"), "stroke-dasharray": "4 4" }, f.svg);
+  const bins = t.calibration.bins, nmax = Math.max(...bins.map(b => b.n));
+  el("path", { d: bins.map((b, i) => `${i ? "L" : "M"}${xs(b.mean_predicted)},${ys(b.observed)}`).join(""), fill: "none", stroke: css("--accent"), "stroke-width": 2 }, f.svg);
+  for (const b of bins) {
+    const c = el("circle", { cx: xs(b.mean_predicted), cy: ys(b.observed), r: 4 + 8 * Math.sqrt(b.n / nmax), fill: css("--accent"), "fill-opacity": .85, stroke: css("--surface-1"), "stroke-width": 2 }, f.svg);
+    hover(c, `<b>Bin ${b.lo}–${b.hi}</b><br><span class="k">n</span> ${b.n}<br><span class="k">Mean predicted</span> ${fmt(b.mean_predicted, 2)}<br><span class="k">Observed</span> ${fmt(b.observed, 2)}`);
+  }
+  text(f.svg, xs(0) + 6, ys(1) + 12, `slope ${fmt(t.calibration.slope, 2)} · calibration-in-the-large ${fmt(t.calibration.intercept_in_the_large, 2)}`, { style: `fill:${css("--text-primary")}` });
+}
+
+function drawPermutation() {
+  const box = $("perm"), t = task();
+  if (!ready(t)) return empty(box, t?.reason);
+  const p = t.permutation;
+  if (!p.n) return empty(box, "Permutation test disabled.");
+  $("perm-desc").textContent = `${p.n} label shuffles, same patient-grouped CV (C = ${p.C}). p = ${p.p_value}` + (p.n < 100 ? `. With ${p.n} permutations the smallest possible p is ${fmt(1 / (p.n + 1), 3)}.` : ".");
+  const f = frame(box, 240, { l: 40, r: 12, t: 16, b: 38 });
+  const bins = 20, counts = Array(bins).fill(0);
+  for (const v of p.null) counts[Math.min(bins - 1, Math.max(0, Math.floor(v * bins)))]++;
+  const xs = linear(0, 1, f.x0, f.x1), ys = linear(0, Math.max(...counts) * 1.15, f.y0, f.y1);
+  axes(f, xs, ys, "AUROC", "Permutations", { xTicks: [0, .25, .5, .75, 1] });
+  const bw = (f.x1 - f.x0) / bins;
+  counts.forEach((c, i) => {
+    if (!c) return;
+    const x = f.x0 + i * bw + 1, y = ys(c), r = Math.min(3, (f.y0 - y) / 2);
+    const node = el("path", { d: `M${x},${f.y0} V${y + r} a${r},${r} 0 0 1 ${r},${-r} H${x + bw - 2 - r} a${r},${r} 0 0 1 ${r},${r} V${f.y0} z`, fill: css("--ns") }, f.svg);
+    hover(node, `AUROC ${fmt(i / bins, 2)}–${fmt((i + 1) / bins, 2)}<br><b>${c}</b> permutations`);
+  });
+  const xo = xs(p.observed_auroc);
+  el("line", { x1: xo, x2: xo, y1: f.y1, y2: f.y0, stroke: css("--accent"), "stroke-width": 2 }, f.svg);
+  text(f.svg, xo - 4, f.y1 + 8, `observed ${fmt(p.observed_auroc, 3)}`, { "text-anchor": "end", style: `fill:${css("--text-primary")};font-weight:600` });
+}
+
+function hash01(s) { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; }
+function drawProb() {
+  const box = $("prob"), t = task();
+  if (!ready(t)) return empty(box, t?.reason);
+  legendGroups($("prob-legend"), GROUPS.filter(g => t.predictions.some(p => p.group === g)));
+  const f = frame(box, 220, { l: 96, r: 16, t: 10, b: 36 });
+  const xs = linear(0, 1, f.x0, f.x1), bh = (f.y0 - f.y1) / 2;
+  axes(f, xs, linear(0, 1, f.y0, f.y1), `Out-of-fold P(${t.positive_label})`, null, { xTicks: [0, .25, .5, .75, 1], yTicks: [] });
+  [t.positive_label, t.negative_label].forEach((lab, i) => text(f.svg, f.x0 - 8, f.y1 + bh * (i + .5) + 4, `True ${lab}`, { "text-anchor": "end" }));
+  const surface = css("--surface-1");
+  const ordered = [...t.predictions].sort((a, b) => (b.group === "Primary Tumor") - (a.group === "Primary Tumor"));
+  for (const p of ordered) {
+    const cy = f.y1 + bh * (p.y === 1 ? 0 : 1) + bh / 2 + (hash01(p.id) - .5) * bh * .7;
+    const c = el("circle", { cx: xs(p.p), cy, r: p.group === "Primary Tumor" ? 3.5 : 5, fill: gcol(p.group), stroke: surface, "stroke-width": 1.2 }, f.svg);
+    const right = (p.p >= t.threshold) === (p.y === 1);
+    hover(c, `<b>${esc(p.patient)}</b> <span class="k">${esc(p.id.slice(0, 8))}</span><br><span class="k">${esc(p.group)} · plate ${esc(p.plate)}</span><br><span class="k">P(${esc(t.positive_label)})</span> ${fmt(p.p, 3)} ${right ? "✓" : "✗ misclassified"}`);
+  }
+  el("line", { x1: xs(t.threshold), x2: xs(t.threshold), y1: f.y1, y2: f.y0, stroke: css("--text-primary"), "stroke-width": 1.5, "stroke-dasharray": "4 3" }, f.svg);
+}
+
+/* ---------------- genes ---------------- */
+function drawStability() {
+  const box = $("stab"), t = task();
+  if (!ready(t)) return empty(box, t?.reason);
+  const rows = t.stable_genes.slice(0, 20), rowH = 20;
+  const f = frame(box, rows.length * rowH + 40, { l: 80, r: 44, t: 4, b: 34 });
+  const xs = linear(0, 1, f.x0, f.x1);
+  for (const v of [0, .25, .5, .75, 1]) { el("line", { x1: xs(v), x2: xs(v), y1: f.y1, y2: f.y0, class: "gridline" }, f.svg); text(f.svg, xs(v), f.y0 + 15, `${v * 100}%`, { "text-anchor": "middle" }); }
+  text(f.svg, (f.x0 + f.x1) / 2, f.H - 4, "Selection frequency across outer folds", { "text-anchor": "middle", class: "axis-title" });
+  rows.forEach((r, i) => {
+    const y = f.y1 + i * rowH, w = Math.max(6, xs(r.frequency) - f.x0), h = rowH - 7;
+    const g = el("g", { style: "cursor:pointer" }, f.svg);
+    el("rect", { x: 0, y, width: f.W, height: rowH, fill: "transparent" }, g);
+    el("path", { d: `M${f.x0},${y + 3} h${w - 4} a4,4 0 0 1 4,4 v${h - 8} a4,4 0 0 1 -4,4 h${-(w - 4)} z`, fill: css(r.direction.startsWith("up") ? "--up" : "--down") }, g);
+    text(g, f.x0 - 8, y + rowH / 2 + 4, r.gene, { "text-anchor": "end", style: `fill:${css("--text-primary")}` });
+    if (i < 3) text(g, f.x0 + w + 6, y + rowH / 2 + 4, `${fmt(r.frequency * 100)}%`);
+    hover(g, `<b>${esc(r.gene)}</b> <span class="k">${esc(r.gene_id)}</span><br>top-50 in ${fmt(r.frequency * 100)}% of folds<br><span class="k">${esc(r.direction)}</span><br><span class="k">Click to explore</span>`);
+    g.addEventListener("click", () => openGene(r.gene));
+  });
+  el("line", { x1: f.x0, x2: f.x0, y1: f.y1, y2: f.y0, class: "baseline" }, f.svg);
+}
+
+function drawVolcano() {
+  const box = $("volcano"), de = RESULTS?.de?.[TASK];
+  if (!de || de.skipped) { $("de-table").innerHTML = ""; $("volcano-desc").textContent = de?.reason || ""; return empty(box, RESULTS ? "Not available for this task." : undefined); }
+  $("volcano-desc").textContent = `${de.method}. ${de.case.join(" + ")} (n=${de.n_case}) vs ${de.control.join(" + ")} (n=${de.n_control})` +
+    (de.n_dropped_for_independence ? `; ${de.n_dropped_for_independence} paired sample(s) dropped so each patient appears once` : "") +
+    `. ${fmt(de.n_tested)} genes: ${fmt(de.n_up)} up, ${fmt(de.n_down)} down.`;
+  box.innerHTML = "";
+  const H = 360, W = box.clientWidth || 600, m = { l: 48, r: 16, t: 10, b: 38 };
+  const genes = de.genes.map(g => ({ ...g, y: -Math.log10(Math.max(g.p, 1e-300)) }));
+  const xmax = Math.min(12, Math.max(1.5, ...genes.map(g => Math.abs(g.lfc)))) * 1.05;
+  const ymax = Math.max(2, ...genes.map(g => g.y)) * 1.05;
+  const f = { W, H, x0: m.l, x1: W - m.r, y0: H - m.b, y1: m.t };
+  const xs = linear(-xmax, xmax, f.x0, f.x1), ys = linear(0, ymax, f.y0, f.y1);
+  const cx = v => xs(Math.max(-xmax, Math.min(xmax, v)));
+  const dpr = devicePixelRatio || 1, cv = document.createElement("canvas");
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px"; cv.style.position = "absolute"; cv.style.inset = 0;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H }, box);
+  box.style.height = H + "px"; box.insertBefore(cv, svg); svg.style.position = "absolute"; svg.style.inset = 0;
+  f.svg = svg;
+  axes(f, xs, ys, "log2 fold change (shrunken)", "−log10 p-value");
+  for (const v of [-de.min_abs_lfc, de.min_abs_lfc]) el("line", { x1: xs(v), x2: xs(v), y1: f.y1, y2: f.y0, stroke: css("--axis"), "stroke-dasharray": "3 3" }, svg);
+  const ctx = cv.getContext("2d"); ctx.scale(dpr, dpr);
+  const cat = g => g.fdr < de.fdr && g.lfc >= de.min_abs_lfc ? "up" : g.fdr < de.fdr && g.lfc <= -de.min_abs_lfc ? "down" : "ns";
+  const col = { up: css("--up"), down: css("--down"), ns: css("--ns") };
+  for (const pass of ["ns", "down", "up"]) {
+    ctx.fillStyle = col[pass]; ctx.globalAlpha = pass === "ns" ? .7 : .8;
+    for (const g of genes) if (cat(g) === pass) { ctx.beginPath(); ctx.arc(cx(g.lfc), ys(g.y), pass === "ns" ? 2 : 2.6, 0, 7); ctx.fill(); }
+  }
+  const sig = genes.filter(g => cat(g) !== "ns").sort((a, b) => b.y * Math.abs(b.lfc) - a.y * Math.abs(a.lfc));
+  for (const g of [...sig.filter(g => g.lfc > 0).slice(0, 5), ...sig.filter(g => g.lfc < 0).slice(0, 5)])
+    text(svg, cx(g.lfc) + (g.lfc > 0 ? 5 : -5), ys(g.y) - 4, g.gene, { "text-anchor": g.lfc > 0 ? "start" : "end", style: `fill:${css("--text-primary")};font-size:10.5px` });
+  const ring = el("circle", { r: 6, fill: "none", stroke: css("--text-primary"), "stroke-width": 1.5, visibility: "hidden" }, svg);
+  svg.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
+    let best = null, bd = 100;
+    for (const g of genes) { const dx = cx(g.lfc) - mx, dy = ys(g.y) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = g; } }
+    if (!best) { hideTip(); ring.setAttribute("visibility", "hidden"); svg._hit = null; svg.style.cursor = ""; return; }
+    ring.setAttribute("cx", cx(best.lfc)); ring.setAttribute("cy", ys(best.y)); ring.setAttribute("visibility", "visible");
+    svg.style.cursor = "pointer"; svg._hit = best.gene;
+    showTip(e, `<b>${esc(best.gene)}</b><br><span class="k">log2FC</span> ${fmt(best.lfc, 2)} · <span class="k">mean count</span> ${fmt(best.base_mean)}<br><span class="k">p</span> ${best.p.toExponential(2)} · <span class="k">FDR</span> ${best.fdr.toExponential(2)}<br><span class="k">Click to explore</span>`);
+  });
+  svg.addEventListener("mouseleave", () => { hideTip(); ring.setAttribute("visibility", "hidden"); svg._hit = null; svg.style.cursor = ""; });
+  svg.addEventListener("click", () => svg._hit && openGene(svg._hit));
+  const top = [...genes].sort((a, b) => a.fdr - b.fdr || b.y - a.y).slice(0, 15);
+  $("de-table").innerHTML = `<tr><th>Gene</th><th>log2FC</th><th>Mean count</th><th>p</th><th>FDR</th></tr>` + top.map(g => `<tr><td>${esc(g.gene)}</td><td>${fmt(g.lfc, 2)}</td><td>${fmt(g.base_mean)}</td><td>${g.p.toExponential(2)}</td><td>${g.fdr.toExponential(2)}</td></tr>`).join("");
+}
+
+function drawGene() {
+  const box = $("gene");
+  if (!GENE) return empty(box, RESULTS ? "Enter a gene symbol above." : "Available after the first run finishes.");
+  const groups = GROUPS.filter(g => GENE.points.some(p => p.group === g));
+  const f = frame(box, 300, { l: 52, r: 16, t: 14, b: 40 });
+  const vmax = Math.max(1, ...GENE.points.map(p => p.value)) * 1.08;
+  const ys = linear(0, vmax, f.y0, f.y1), bw = (f.x1 - f.x0) / groups.length;
+  axes(f, linear(0, 1, f.x0, f.x1), ys, null, `${GENE.gene}: log2(TPM + 1)`, { xTicks: [] });
+  const surface = css("--surface-1");
+  groups.forEach((g, i) => {
+    const cx = f.x0 + bw * (i + .5), pts = GENE.points.filter(p => p.group === g), inc = pts.filter(p => p.included).map(p => p.value).sort((a, b) => a - b);
+    const med = inc.length ? (inc.length % 2 ? inc[(inc.length - 1) / 2] : (inc[inc.length / 2 - 1] + inc[inc.length / 2]) / 2) : NaN;
+    text(f.svg, cx, f.y0 + 16, `${g} (n=${inc.length}${pts.length > inc.length ? ` + ${pts.length - inc.length} excl.` : ""})`, { "text-anchor": "middle" });
+    text(f.svg, cx, f.y0 + 30, `median ${fmt(med, 2)}`, { "text-anchor": "middle", style: `fill:${css("--text-primary")}` });
+    const spread = Math.min(bw * .32, 90);
+    for (const p of pts) {
+      const c = el("circle", { cx: cx + (hash01(p.id) - .5) * 2 * spread, cy: ys(p.value), r: 4,
+        fill: p.included ? gcol(g) : "none", stroke: p.included ? surface : gcol(g), "stroke-width": p.included ? 1.2 : 1.5, "fill-opacity": .85 }, f.svg);
+      hover(c, `<b>${esc(p.id.slice(0, 8))}</b> <span class="k">${esc(g)}</span>${p.included ? "" : " · <b>excluded</b>"}<br><span class="k">${esc(GENE.gene)}</span> ${fmt(p.value, 2)}`);
+    }
+    if (!Number.isNaN(med)) el("line", { x1: cx - spread - 8, x2: cx + spread + 8, y1: ys(med), y2: ys(med), stroke: css("--text-primary"), "stroke-width": 2, "stroke-linecap": "round" }, f.svg);
+  });
+}
+async function openGene(name, scroll = true) {
+  $("gene-input").value = name; $("gene-err").textContent = "";
+  try {
+    const r = await fetch(`/api/gene?q=${encodeURIComponent(name)}`), d = await r.json();
+    if (!r.ok) { $("gene-err").textContent = d.error; return; }
+    GENE = d; drawGene();
+    if (scroll && document.activeElement?.id !== "gene-input") $("gene-card").scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch { $("gene-err").textContent = "Server unreachable."; }
+}
+$("gene-form").addEventListener("submit", e => { e.preventDefault(); const v = $("gene-input").value.trim(); if (v) openGene(v); });
+$("gene-quick").innerHTML = ["EGFR", "GFAP", "CHI3L1", "PVALB", "MKI67", "SOX2"].map(g => `<button type="button" class="chip" data-g="${g}">${g}</button>`).join(" ");
+$("gene-quick").addEventListener("click", e => e.target.dataset.g && openGene(e.target.dataset.g));
+
+/* ---------------- cohort / QC / batch ---------------- */
+function drawFlow() {
+  const box = $("flow");
+  if (!RESULTS) return empty(box);
+  const last = RESULTS.flow.length - 1;
+  box.innerHTML = RESULTS.flow.map((s, i) => `<div class="step ${i && i < last ? "minus" : ""}"><span>${i && i < last ? "− " : ""}${esc(s.step)}</span><span class="n">${s.n} samples · ${s.patients} pts</span></div>`).join("") +
+    `<div class="legend" style="margin-top:6px">${Object.entries(RESULTS.dataset.analysed_groups).map(([g, n]) => `<span><i style="background:${gcol(g)}"></i>${esc(SHORT[g] || g)} ${n}</span>`).join("")}</div>`;
+  $("chars").innerHTML = `<tr><th>Group</th><th>Patients</th><th class="l">Age, median [IQR]</th><th class="l">Sex F/M/?</th></tr>` +
+    RESULTS.characteristics.map(c => `<tr><td>${esc(SHORT[c.group] || c.group)}</td><td>${c.patients}</td><td class="l">${c.age_median != null ? `${c.age_median} [${c.age_iqr[0]}–${c.age_iqr[1]}]` : "not recorded"}</td><td class="l">${c.sex.female || 0}/${c.sex.male || 0}/${c.sex.unknown || 0}</td></tr>`).join("");
+}
+
+function drawQC() {
+  const box = $("qc");
+  if (!RESULTS) return empty(box);
+  const q = RESULTS.qc, th = RESULTS.qc_thresholds;
+  legendGroups($("qc-legend"), GROUPS.filter(g => q.some(p => p.group === g)), `<span><i class="ring"></i>excluded (hover for reason)</span>`);
+  const f = frame(box, 300, { l: 48, r: 16, t: 10, b: 38 });
+  const xmax = Math.max(...q.map(p => p.assigned_reads_M)) * 1.1;
+  const xs = logScale(3, xmax, f.x0, f.x1), ys = linear(0, 1, f.y0, f.y1);
+  axes(f, xs, ys, "Reads assigned to genes (millions, log scale)", "Assignment rate", { xTicks: [5, 10, 20, 50, 100].filter(v => v < xmax), yTicks: [0, .2, .4, .6, .8, 1] });
+  const bad = css("--bad");
+  el("rect", { x: f.x0, y: ys(th.min_assigned_fraction), width: f.x1 - f.x0, height: f.y0 - ys(th.min_assigned_fraction), fill: bad, opacity: .06 }, f.svg);
+  el("rect", { x: f.x0, y: f.y1, width: xs(th.min_assigned_reads_M) - f.x0, height: f.y0 - f.y1, fill: bad, opacity: .06 }, f.svg);
+  el("line", { x1: f.x0, x2: f.x1, y1: ys(th.min_assigned_fraction), y2: ys(th.min_assigned_fraction), stroke: bad, "stroke-dasharray": "4 3" }, f.svg);
+  el("line", { x1: xs(th.min_assigned_reads_M), x2: xs(th.min_assigned_reads_M), y1: f.y1, y2: f.y0, stroke: bad, "stroke-dasharray": "4 3" }, f.svg);
+  text(f.svg, f.x1 - 4, ys(th.min_assigned_fraction) - 5, `min rate ${th.min_assigned_fraction}`, { "text-anchor": "end" });
+  text(f.svg, xs(th.min_assigned_reads_M) + 4, f.y1 + 10, `min ${th.min_assigned_reads_M}M reads`);
+  const surface = css("--surface-1");
+  for (const p of [...q].sort((a, b) => b.included - a.included)) {
+    const c = el("circle", { cx: xs(Math.max(3, p.assigned_reads_M)), cy: ys(p.assigned_fraction), r: p.included ? 4 : 5.5,
+      fill: p.included ? gcol(p.group) : "none", stroke: p.included ? surface : gcol(p.group), "stroke-width": p.included ? 1.2 : 2 }, f.svg);
+    hover(c, `<b>${esc(p.patient)}</b> <span class="k">${esc(p.id.slice(0, 8))}</span><br><span class="k">${esc(p.group)} · plate ${esc(p.plate)}</span><br>` +
+      `<span class="k">Assigned</span> ${fmt(p.assigned_reads_M, 1)}M (${fmt(p.assigned_fraction * 100, 1)}%) · <span class="k">unmapped</span> ${fmt(p.unmapped_fraction * 100, 1)}%<br>` +
+      `<span class="k">Correlation z (within type)</span> ${p.correlation_z ?? "n/a"}` + (p.reason ? `<br><b>${p.included ? "Flag" : "Excluded"}:</b> ${esc(p.reason)}` : ""));
+  }
+  $("qc-desc").textContent = `Reads assigned to genes vs assignment rate; dashed lines are the exclusion thresholds. ${RESULTS.excluded.length} sample(s) excluded. Those outside the shaded zones failed the within-type expression-outlier test (robust z < ${th.min_corr_robust_z}) or were duplicates.`;
+  $("excl").innerHTML = `<tr><th>Patient</th><th class="l">Group</th><th class="l">Reason</th></tr>` + RESULTS.excluded.map(e => `<tr><td>${esc(e.patient)}</td><td class="l">${esc(SHORT[e.group] || e.group)}</td><td class="l">${esc(e.reason)}</td></tr>`).join("");
+}
+
+function drawPCA() {
+  const box = $("pca");
+  if (!RESULTS) return empty(box);
+  const b = RESULTS.batch, pts = b.points, ev = b.explained_variance;
+  legendGroups($("pca-legend"), GROUPS.filter(g => pts.some(p => p.group === g)));
+  const pv = (f, k) => { const p = b.pc_association.find(a => a.factor === f && a.pc === k)?.kruskal_p; return p == null ? "n/a" : p < 0.001 ? "<0.001" : fmt(p, 3); };
+  $("pca-desc").textContent = `Analysed samples, top ${RESULTS.config.n_top_genes} variable genes. Kruskal–Wallis p for PC1 / PC2 by sample type ${pv("group", "PC1")} / ${pv("group", "PC2")}, by plate ${pv("plate", "PC1")} / ${pv("plate", "PC2")}, by tissue site ${pv("tss", "PC1")} / ${pv("tss", "PC2")}.`;
+  const f = frame(box, 340, { l: 48, r: 16, t: 10, b: 38 });
+  const ext = k => { const v = pts.map(d => d[k]); const lo = Math.min(...v), hi = Math.max(...v), pad = (hi - lo) * .05; return [lo - pad, hi + pad]; };
+  const xs = linear(...ext("pc1"), f.x0, f.x1), ys = linear(...ext("pc2"), f.y0, f.y1);
+  axes(f, xs, ys, `PC1 (${fmt(ev[0] * 100, 1)}%)`, `PC2 (${fmt(ev[1] * 100, 1)}%)`);
+  const surface = css("--surface-1");
+  for (const d of [...pts].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))) {
+    const c = el("circle", { cx: xs(d.pc1), cy: ys(d.pc2), r: d.group === "Primary Tumor" ? 4 : 5.5, fill: gcol(d.group), stroke: surface, "stroke-width": 1.5 }, f.svg);
+    hover(c, `<b>${esc(d.patient)}</b><br><span class="k">${esc(d.group)}</span><br><span class="k">Plate</span> ${esc(d.plate)} · <span class="k">Site</span> ${esc(d.tss)}`);
+  }
+}
+
+function statusBadge(s, label) {
+  const ic = { ok: "✓", warn: "!", fail: "✕" }[s], word = { ok: "Pass", warn: "Caution", fail: "Fail" }[s];
+  return `<span class="status ${s}">${ic} ${esc(label || word)}</span>`;
+}
+function drawConfound() {
+  const box = $("confound");
+  if (!RESULTS) return empty(box);
+  box.innerHTML = RESULTS.batch.confounding.filter(c => c.factor === "plate").map(c => {
+    const t = RESULTS.tasks[c.task] || {};
+    const status = c.fully_separated || c.cramers_v >= .8 ? "fail" : c.cramers_v >= .3 ? "warn" : "ok";
+    return `<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px"><b>${esc(t.positive_label || c.task)} vs ${esc(t.negative_label || "")}</b>${statusBadge(status, `Cramér's V ${fmt(c.cramers_v, 2)}`)}</div>
+      <table><tr><th>Plate</th><th>${esc(t.positive_label || "positive")}</th><th>${esc(t.negative_label || "negative")}</th></tr>` +
+      Object.entries(c.counts).map(([lv, n]) => `<tr class="${n.positive && n.negative ? "" : "hi"}"><td>${esc(lv)}</td><td>${n.positive}</td><td>${n.negative}</td></tr>`).join("") + `</table></div>`;
+  }).join("");
+}
+function drawChecklist() {
+  const tbl = $("checklist");
+  if (!RESULTS) { tbl.innerHTML = ""; $("limits-card").hidden = true; return; }
+  const items = RESULTS.checklist;
+  tbl.innerHTML = `<tr><th>Status</th><th class="l">Item</th><th class="l">Detail</th><th class="l">Reference</th></tr>` +
+    items.map(c => `<tr><td>${statusBadge(c.status)}</td><td class="l">${esc(c.item)}</td><td class="l">${esc(c.detail)}</td><td class="l" style="white-space:nowrap">${esc(c.ref)}</td></tr>`).join("");
+  const fails = items.filter(c => c.status === "fail");
+  $("limits-card").hidden = !fails.length;
+  $("limits").innerHTML = fails.map(c => `<li><b>${esc(c.item)}.</b> ${esc(c.detail)}</li>`).join("");
+}
+
+/* ---------------- status / log ---------------- */
+function drawStages() {
+  $("stages").innerHTML = STAGES.map(s => `<li class="${s.status}"><span class="ic">${s.status === "done" ? "✓" : s.status === "error" ? "!" : ""}</span><span>${esc(s.label)}</span><span class="t">${s.seconds != null ? fmt(s.seconds, 1) + " s" : s.status === "running" ? "running" : ""}</span></li>`).join("");
+}
+function setStatus(st) {
+  const p = $("status-pill");
+  p.textContent = { idle: "idle", running: "running…", done: "up to date", error: "error" }[st] || st;
+  p.style.color = st === "error" ? css("--bad") : st === "done" ? css("--good") : st === "running" ? css("--accent") : "";
+  $("run-btn").disabled = st === "running";
+  if (st !== "running") $("bar-fill").style.width = st === "done" ? "100%" : "0";
+}
+function addLog(e) {
+  const box = $("log"), d = document.createElement("div");
+  d.className = e.level || "info";
+  d.innerHTML = `<span class="ts">${new Date(e.t * 1000).toLocaleTimeString()}</span>${esc(e.message)}`;
+  box.appendChild(d);
+  while (box.childNodes.length > 500) box.removeChild(box.firstChild);
+  if ($("follow").checked) box.scrollTop = box.scrollHeight;
+}
+
+/* ---------------- loading & drawing ---------------- */
+function drawTaskViews() { drawTaskSeg(); drawKPIs(); drawROC(); drawConfusion(); drawCalibration(); drawPermutation(); drawProb(); drawStability(); drawVolcano(); }
+function drawAll() {
+  if (RESULTS) { $("generated-at").textContent = new Date(RESULTS.generated_at).toLocaleString(); $("quick-pill").hidden = !RESULTS.config.quick; }
+  drawTaskViews(); drawGene(); drawFlow(); drawQC(); drawPCA(); drawConfound(); drawChecklist();
+}
+async function loadResults() {
+  try {
+    const r = await fetch("/api/results"); if (!r.ok) return;
+    const data = await r.json();
+    if (!data.tasks || !data.checklist) return;   // results.json from an older pipeline version
+    RESULTS = data;
+    drawAll();
+    document.querySelectorAll(".kpi").forEach(c => { c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); });
+    openGene(GENE ? GENE.gene : ($("gene-input").value || "EGFR"), false);
+  } catch (e) { console.error(e); }
+}
+
+function connect() {
+  const es = new EventSource("/api/events");
+  const on = (ev, fn) => es.addEventListener(ev, m => fn(JSON.parse(m.data)));
+  es.onopen = () => { $("conn-dot").className = "dot live"; $("conn-text").textContent = "live"; };
+  es.onerror = () => { $("conn-dot").className = "dot off"; $("conn-text").textContent = "reconnecting…"; };
+  on("snapshot", s => {
+    STAGES = s.stages; drawStages(); setStatus(s.status);
+    $("log").innerHTML = ""; s.log.forEach(addLog);
+    $("autorun").checked = s.autorun; $("run-count").textContent = s.run_count;
+    if (s.progress) onProgress(s.progress);
+    loadResults();
+  });
+  on("status", s => {
+    setStatus(s.status);
+    if (s.stages) { STAGES = s.stages; drawStages(); }
+    if (s.run_count != null) $("run-count").textContent = s.run_count;
+    if (s.status === "running") $("progress-msg").textContent = "";
+    if (s.status === "error") toast("Pipeline failed: see the log");
+  });
+  on("stage", s => {
+    const i = STAGES.findIndex(x => x.key === s.key); if (i >= 0) STAGES[i] = { ...STAGES[i], ...s };
+    drawStages();
+    if (s.status === "running") { $("bar-fill").style.width = (i / STAGES.length * 100) + "%"; $("progress-msg").textContent = s.label + "…"; }
+    if (s.status === "done") $("bar-fill").style.width = ((i + 1) / STAGES.length * 100) + "%";
+  });
+  on("progress", onProgress);
+  on("log", addLog);
+  on("dataset", d => toast(`Data folder: ${d.n_files} files`));
+  on("autorun", a => $("autorun").checked = a.enabled);
+  on("results", () => { loadResults(); toast("New results loaded"); });
+}
+function onProgress(p) {
+  const i = STAGES.findIndex(x => x.key === p.stage), n = STAGES.length || 1;
+  const frac = p.total ? p.done / p.total : 0;
+  if (i >= 0) $("bar-fill").style.width = ((i + frac) / n * 100) + "%";
+  $("progress-msg").textContent = `${p.done}/${p.total} · ${p.message}`;
+}
+
+$("run-btn").addEventListener("click", async () => { const r = await fetch("/api/run", { method: "POST" }); if (r.status === 409) toast("A run is already in progress"); });
+$("autorun").addEventListener("change", e => fetch("/api/autorun", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: e.target.checked }) }));
+$("theme-btn").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "light" : "dark";
+  localStorage.setItem("theme", document.documentElement.dataset.theme);
+  drawAll();
+});
+if (localStorage.getItem("theme")) document.documentElement.dataset.theme = localStorage.getItem("theme");
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawAll, 150); });
+
+drawAll(); drawStages(); connect();
+</script>
+</body>
+</html>

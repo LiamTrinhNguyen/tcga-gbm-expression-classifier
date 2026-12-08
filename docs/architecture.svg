@@ -1,0 +1,259 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 830" width="1600" height="830" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <title>GBM-TRACE: data, pipeline, outputs, dashboard server and browser</title>
+  <desc>RNA-seq files in tcga_gbm/ and patient metadata from the GDC API are read by tcga_gbm.py: discover, metadata, load, QC and cohort, batch check, nested patient-grouped cross-validation, DESeq2 differential expression, report. Results and a standards report go to outputs/. dashboard/server.py runs the pipeline, watches the data folder and streams events to the browser dashboard over Server-Sent Events.</desc>
+  <defs>
+    <style>
+      .panel { fill: #f7f7f5; stroke: #e2e2df; }
+      .box { fill: #ffffff; stroke: #d6d6d2; }
+      .h { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+      .hp { font-size: 13px; font-weight: 600; fill: #191919; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .t { font-size: 13px; font-weight: 650; fill: #191919; }
+      .m { font-size: 12.5px; font-weight: 600; fill: #191919; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .b { font-size: 11.5px; fill: #555555; }
+      .n { font-size: 11px; fill: #555555; }
+      .lbl { font-size: 11px; fill: #444444; }
+      .num { font-size: 11px; font-weight: 700; fill: #ffffff; }
+      .flow { fill: none; stroke: #8a8a86; stroke-width: 1.6; }
+      .ctrl { fill: none; stroke: #8a8a86; stroke-width: 1.6; stroke-dasharray: 5 4; }
+      .live { fill: none; stroke: #6a4ce2; stroke-width: 2; }
+    </style>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8a86"/></marker>
+    <marker id="av" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6a4ce2"/></marker>
+  </defs>
+
+  <rect width="1600" height="830" fill="#ffffff"/>
+  <text x="30" y="40" font-size="20" font-weight="700" fill="#191919">GBM-TRACE: how the project fits together</text>
+  <text x="30" y="62" class="b">Files and patient metadata flow right into validated results and a standards report; the dashboard server runs the pipeline and streams every step live.</text>
+
+  <!-- ===================== DATA ===================== -->
+  <rect x="30" y="110" width="240" height="600" rx="12" class="panel"/>
+  <rect x="30" y="110" width="240" height="5" rx="2" fill="#00b894"/>
+  <text x="46" y="138" class="h" fill="#008a6e">1 · DATA</text>
+  <text x="46" y="156" class="hp">tcga_gbm/  ·  metadata/</text>
+
+  <rect x="44" y="168" width="212" height="186" rx="8" class="box"/>
+  <text x="58" y="190" class="t">tcga_gbm/&lt;sample type&gt;/</text>
+  <circle cx="62" cy="214" r="5" fill="#257de0"/><text x="74" y="218" class="b">Primary Tumor: 158 files</text>
+  <circle cx="62" cy="238" r="5" fill="#f47230"/><text x="74" y="242" class="b">Recurrent Tumor: 13 files</text>
+  <circle cx="62" cy="262" r="5" fill="#00b894"/><text x="74" y="266" class="b">Solid Tissue Normal: 5 files</text>
+  <text x="58" y="294" class="n">one GDC STAR gene-count TSV per</text>
+  <text x="58" y="309" class="n">sample; folder name = label</text>
+  <text x="58" y="334" class="n">≈700 MB, included in the repo</text>
+
+  <rect x="44" y="372" width="212" height="104" rx="8" class="box"/>
+  <text x="58" y="394" class="m">metadata/samples.tsv</text>
+  <text x="58" y="414" class="b">patient ID · barcodes · plate ·</text>
+  <text x="58" y="430" class="b">tissue site · age · sex</text>
+  <text x="58" y="456" class="n">python -m gbm.metadata</text>
+  <text x="58" y="470" class="n">(public GDC API, file names only)</text>
+
+  <rect x="44" y="494" width="212" height="202" rx="8" class="box" stroke-dasharray="4 3"/>
+  <text x="58" y="516" class="t">Per file the pipeline uses</text>
+  <text x="58" y="538" class="b">• tpm_unstranded → model</text>
+  <text x="58" y="556" class="b">• unstranded counts → DESeq2</text>
+  <text x="58" y="574" class="b">• STAR N_* rows → read QC</text>
+  <text x="58" y="592" class="b">• 19,962 protein-coding genes</text>
+  <text x="58" y="618" class="n">Why patient IDs matter: 7 patients</text>
+  <text x="58" y="633" class="n">have &gt;1 sample (6 primary +</text>
+  <text x="58" y="648" class="n">recurrent pairs). Splits must keep</text>
+  <text x="58" y="663" class="n">a patient on one side only.</text>
+
+  <!-- ===================== PIPELINE ===================== -->
+  <rect x="320" y="110" width="340" height="600" rx="12" class="panel"/>
+  <rect x="320" y="110" width="340" height="5" rx="2" fill="#257de0"/>
+  <text x="336" y="138" class="h" fill="#1b64be">2 · PIPELINE</text>
+  <text x="336" y="156" class="hp">tcga_gbm.py + gbm/</text>
+
+  <g>
+    <rect x="334" y="168" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="186" r="9" fill="#257de0"/><text x="352" y="190" class="num" text-anchor="middle">1</text>
+    <text x="370" y="190" class="m">discover_samples()</text>
+    <text x="370" y="210" class="b">files → id, group, size, mtime</text>
+
+    <rect x="334" y="232" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="250" r="9" fill="#257de0"/><text x="352" y="254" class="num" text-anchor="middle">2</text>
+    <text x="370" y="254" class="m">load_metadata()</text>
+    <text x="370" y="274" class="b">patient, plate, site; label vs GDC check</text>
+
+    <rect x="334" y="296" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="314" r="9" fill="#257de0"/><text x="352" y="318" class="num" text-anchor="middle">3</text>
+    <text x="370" y="318" class="m">load_expression()</text>
+    <text x="370" y="338" class="b">TPM, counts, read QC, SHA-256 (cached)</text>
+
+    <rect x="334" y="360" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="378" r="9" fill="#257de0"/><text x="352" y="382" class="num" text-anchor="middle">4</text>
+    <text x="370" y="382" class="m">build_cohort()</text>
+    <text x="370" y="402" class="b">QC rules · outliers within type · 1/patient</text>
+
+    <rect x="334" y="424" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="442" r="9" fill="#257de0"/><text x="352" y="446" class="num" text-anchor="middle">5</text>
+    <text x="370" y="446" class="m">batch_assessment()</text>
+    <text x="370" y="466" class="b">PCA; plate / site association; Cramér's V</text>
+
+    <rect x="334" y="488" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="506" r="9" fill="#257de0"/><text x="352" y="510" class="num" text-anchor="middle">6</text>
+    <text x="370" y="510" class="m">evaluate_task() × 2</text>
+    <text x="370" y="530" class="b">nested CV by patient · bootstrap · permute</text>
+
+    <rect x="334" y="552" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="570" r="9" fill="#257de0"/><text x="352" y="574" class="num" text-anchor="middle">7</text>
+    <text x="370" y="574" class="m">run_de() × 2</text>
+    <text x="370" y="594" class="b">DESeq2 on counts, one sample per patient</text>
+
+    <rect x="334" y="616" width="312" height="54" rx="8" class="box"/>
+    <circle cx="352" cy="634" r="9" fill="#257de0"/><text x="352" y="638" class="num" text-anchor="middle">8</text>
+    <text x="370" y="638" class="m">checklist() + report</text>
+    <text x="370" y="658" class="b">TRIPOD+AI checks → json + markdown</text>
+  </g>
+  <g class="flow" marker-end="url(#a)">
+    <path d="M490,222 V230"/><path d="M490,286 V294"/><path d="M490,350 V358"/>
+    <path d="M490,414 V422"/><path d="M490,478 V486"/><path d="M490,542 V550"/><path d="M490,606 V614"/>
+  </g>
+  <text x="336" y="690" class="n">Settings: gbm/config.py, fixed in docs/analysis_plan.md</text>
+  <text x="336" y="704" class="n">Every stage calls emit("stage" | "progress" | "log", …)</text>
+
+  <!-- data -> pipeline -->
+  <path d="M256,195 H332" class="flow" marker-end="url(#a)"/>
+  <text x="294" y="188" class="lbl" text-anchor="middle">list</text>
+  <path d="M256,323 H332" class="flow" marker-end="url(#a)"/>
+  <text x="294" y="316" class="lbl" text-anchor="middle">read</text>
+  <path d="M256,424 H300 V259 H332" class="flow" marker-end="url(#a)"/>
+
+  <!-- ===================== OUTPUTS ===================== -->
+  <rect x="710" y="110" width="240" height="600" rx="12" class="panel"/>
+  <rect x="710" y="110" width="240" height="5" rx="2" fill="#f2a600"/>
+  <text x="726" y="138" class="h" fill="#9a6a00">3 · OUTPUTS</text>
+  <text x="726" y="156" class="hp">outputs/</text>
+
+  <rect x="724" y="232" width="212" height="100" rx="8" class="box"/>
+  <text x="738" y="254" class="m">cache/</text>
+  <text x="738" y="274" class="b">parsed files (TPM, counts, QC)</text>
+  <text x="738" y="290" class="b">+ model / DE results keyed by</text>
+  <text x="738" y="306" class="b">data checksums and settings:</text>
+  <text x="738" y="322" class="b">~5.5 min cold → ~2 s cached</text>
+
+  <rect x="724" y="440" width="212" height="96" rx="8" class="box" stroke-dasharray="4 3"/>
+  <text x="738" y="464" class="t">Terminal (CLI mode)</text>
+  <text x="738" y="484" class="m" font-size="11.5">python tcga_gbm.py</text>
+  <text x="738" y="504" class="b">metrics with 95% CIs and the</text>
+  <text x="738" y="520" class="b">checklist in the console</text>
+
+  <rect x="724" y="572" width="212" height="124" rx="8" class="box"/>
+  <text x="738" y="594" class="m">results.json</text>
+  <text x="738" y="612" class="b">cohort, QC, batch, metrics + CIs,</text>
+  <text x="738" y="628" class="b">calibration, genes, DE, checklist</text>
+  <text x="738" y="654" class="m">report.md</text>
+  <text x="738" y="672" class="b">TRIPOD+AI-structured report,</text>
+  <text x="738" y="688" class="b">key limitations first</text>
+
+  <path d="M648,312 H722" class="flow" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="685" y="304" class="lbl" text-anchor="middle">r / w</text>
+  <path d="M648,515 H722" class="ctrl" marker-end="url(#a)"/>
+  <text x="685" y="507" class="lbl" text-anchor="middle">print</text>
+  <path d="M648,643 H722" class="flow" marker-end="url(#a)"/>
+  <text x="685" y="635" class="lbl" text-anchor="middle">write</text>
+
+  <!-- ===================== SERVER ===================== -->
+  <rect x="1000" y="110" width="270" height="600" rx="12" class="panel"/>
+  <rect x="1000" y="110" width="270" height="5" rx="2" fill="#6a4ce2"/>
+  <text x="1016" y="138" class="h" fill="#5236c4">4 · SERVER</text>
+  <text x="1016" y="156" class="hp">dashboard/server.py</text>
+
+  <rect x="1014" y="170" width="242" height="76" rx="8" class="box"/>
+  <text x="1028" y="192" class="t">Watcher thread</text>
+  <text x="1028" y="212" class="b">rescans tcga_gbm/ every 3 s; any</text>
+  <text x="1028" y="228" class="b">change → dataset event + auto-run</text>
+
+  <rect x="1014" y="316" width="242" height="80" rx="8" class="box"/>
+  <text x="1028" y="338" class="t">Runner thread</text>
+  <text x="1028" y="358" class="b">one run at a time (startup, file</text>
+  <text x="1028" y="374" class="b">change or Run button); keeps the</text>
+  <text x="1028" y="390" class="b">matrix for gene lookups</text>
+
+  <rect x="1014" y="420" width="242" height="100" rx="8" class="box"/>
+  <text x="1028" y="442" class="t">Hub (shared state)</text>
+  <text x="1028" y="462" class="b">status · stage list · progress ·</text>
+  <text x="1028" y="478" class="b">last 300 log lines · dataset counts</text>
+  <text x="1028" y="494" class="b">fans each event out to every</text>
+  <text x="1028" y="510" class="b">connected browser queue</text>
+
+  <rect x="1014" y="544" width="242" height="152" rx="8" class="box"/>
+  <text x="1028" y="566" class="t">HTTP API  :8050</text>
+  <text x="1028" y="586" class="m" font-size="11">GET  /api/events  (SSE)</text>
+  <text x="1028" y="602" class="m" font-size="11">GET  /api/state</text>
+  <text x="1028" y="618" class="m" font-size="11">GET  /api/results</text>
+  <text x="1028" y="634" class="m" font-size="11">GET  /api/report</text>
+  <text x="1028" y="650" class="m" font-size="11">GET  /api/gene?q=EGFR</text>
+  <text x="1028" y="666" class="m" font-size="11">POST /api/run</text>
+  <text x="1028" y="682" class="m" font-size="11">POST /api/autorun</text>
+
+  <g class="flow" marker-end="url(#a)">
+    <path d="M1135,246 V314"/>
+    <path d="M1135,520 V542"/>
+  </g>
+  <text x="1143" y="284" class="lbl">auto-run trigger</text>
+  <path d="M1135,396 V418" class="live" marker-end="url(#av)"/>
+  <text x="1143" y="411" class="lbl" fill="#5236c4">emit</text>
+
+  <path d="M1240,170 V88 H150 V108" class="ctrl" marker-end="url(#a)"/>
+  <text x="640" y="82" class="lbl" text-anchor="middle">watcher scans tcga_gbm/ for added, removed or changed files</text>
+
+  <path d="M1014,360 H662" class="ctrl" marker-end="url(#a)"/>
+  <text x="838" y="354" class="lbl" text-anchor="middle">run_pipeline(emit=hub.emit, cfg)</text>
+  <path d="M662,392 H1012" class="live" marker-end="url(#av)"/>
+  <text x="838" y="410" class="lbl" text-anchor="middle" fill="#5236c4">stage · progress · log events</text>
+
+  <path d="M936,640 H1012" class="flow" marker-end="url(#a)"/>
+  <text x="974" y="632" class="lbl" text-anchor="middle">read</text>
+
+  <!-- ===================== BROWSER ===================== -->
+  <rect x="1350" y="110" width="220" height="600" rx="12" class="panel"/>
+  <rect x="1350" y="110" width="220" height="5" rx="2" fill="#f47230"/>
+  <text x="1366" y="138" class="h" fill="#c4561d">5 · BROWSER</text>
+  <text x="1366" y="156" class="hp">dashboard/index.html</text>
+
+  <rect x="1364" y="170" width="192" height="226" rx="8" class="box"/>
+  <text x="1378" y="192" class="t">What you see</text>
+  <text x="1378" y="214" class="b">• limitations + task switch</text>
+  <text x="1378" y="232" class="b">• KPI tiles with 95% CIs</text>
+  <text x="1378" y="250" class="b">• stages + live log</text>
+  <text x="1378" y="268" class="b">• ROC · calibration · chance</text>
+  <text x="1378" y="286" class="b">• out-of-fold probabilities</text>
+  <text x="1378" y="304" class="b">• stable genes · volcano</text>
+  <text x="1378" y="322" class="b">• gene explorer</text>
+  <text x="1378" y="340" class="b">• QC · flow · PCA · plates</text>
+  <text x="1378" y="358" class="b">• standards checklist</text>
+  <text x="1378" y="376" class="b">• this diagram</text>
+
+  <rect x="1364" y="420" width="192" height="100" rx="8" class="box"/>
+  <text x="1378" y="442" class="t">EventSource</text>
+  <text x="1378" y="462" class="b">snapshot on connect, then</text>
+  <text x="1378" y="478" class="b">stage, progress, log,</text>
+  <text x="1378" y="494" class="b">dataset and results events;</text>
+  <text x="1378" y="510" class="b">reconnects by itself</text>
+
+  <rect x="1364" y="544" width="192" height="152" rx="8" class="box"/>
+  <text x="1378" y="566" class="t">Requests</text>
+  <text x="1378" y="588" class="b">fetch results after each run</text>
+  <text x="1378" y="606" class="b">fetch one gene on demand</text>
+  <text x="1378" y="624" class="b">open the Markdown report</text>
+  <text x="1378" y="650" class="b">Run pipeline button</text>
+  <text x="1378" y="668" class="b">Auto-run toggle</text>
+
+  <path d="M1256,470 H1362" class="live" marker-end="url(#av)"/>
+  <text x="1309" y="462" class="lbl" text-anchor="middle" fill="#5236c4">SSE</text>
+  <path d="M1256,600 H1362" class="flow" marker-end="url(#a)"/>
+  <text x="1309" y="592" class="lbl" text-anchor="middle">JSON</text>
+  <path d="M1362,660 H1258" class="ctrl" marker-end="url(#a)"/>
+  <text x="1309" y="652" class="lbl" text-anchor="middle">POST</text>
+  <path d="M1460,420 V398" class="live" marker-end="url(#av)"/>
+  <text x="1468" y="413" class="lbl" fill="#5236c4">redraw</text>
+
+  <!-- ===================== LEGEND ===================== -->
+  <g transform="translate(30,750)">
+    <path d="M0,6 H40" class="flow" marker-end="url(#a)"/><text x="50" y="10" class="lbl">data / file I/O</text>
+    <path d="M170,6 H210" class="ctrl" marker-end="url(#a)"/><text x="220" y="10" class="lbl">trigger / control</text>
+    <path d="M350,6 H390" class="live" marker-end="url(#av)"/><text x="400" y="10" class="lbl">live events (emit → Server-Sent Events)</text>
+    <text x="0" y="44" class="n">Current cohort: 176 files from 168 patients → 164 samples from 158 patients after QC and de-duplication · 19,962 protein-coding genes · 2,000 most variable chosen inside each training fold.</text>
+  </g>
+</svg>
